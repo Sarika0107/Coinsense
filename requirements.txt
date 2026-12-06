@@ -13,3 +13,4 @@ pytest
 streamlit
 pandas
 protobuf==5.29.5
+requests

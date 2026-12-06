@@ -4,7 +4,10 @@ CoinSense detects U.S. coins (penny, nickel, dime, quarter) on a table with a fi
 **YOLOv8n** model running on an **NVIDIA Jetson**, counts them, adds up the total amount,
 and makes decisions from the predictions.
 
-This repository contains the **backend** (stage 2) and the **Streamlit frontend** (stage 3).
+This repository contains the **backend** (stage 2) and the **Streamlit frontend** (stage 3) of Project 1,
+and the **backend of CoinSense 2.0** (Project 2): **Ask CoinSense** (questions in plain English,
+answered with a local language model) and a **Before / After** comparison. See
+[CoinSense 2.0 backend](#coinsense-20--backend-project-2).
 
 ---
 
@@ -36,20 +39,30 @@ pip install --force-reinstall --no-deps "numpy==1.26.4" "opencv-python==4.10.0.8
 ```
 coinsense/
 ├── app.py               # Streamlit frontend (web page)
+├── backend_demo.ipynb   # CoinSense 2.0 backend walkthrough (run on the Jetson)
 ├── backend/
 │   ├── config.py        # coin values, roll sizes, thresholds, label aliases
 │   ├── detector.py      # loads the YOLO model -> list of Detection objects
 │   ├── decisions.py     # counting, total, decision rules, flicker smoothing
-│   └── pipeline.py      # image -> detect -> decide -> draw results
+│   ├── pipeline.py      # image -> detect -> decide -> draw results
+│   ├── assistant.py     # 2.0: amount parser, Rules 1 & 3 answers, Ollama answer + template backup
+│   └── compare.py       # 2.0: Before / After comparison (Rule 2)
 ├── scripts/
 │   ├── download_dataset.py   # get the coin dataset from Roboflow
 │   ├── train.py              # fine-tune YOLOv8n on the Jetson GPU
 │   ├── run_image.py          # run the backend on one photo
 │   ├── run_webcam.py         # run the backend live on the webcam
-│   └── evaluate.py           # mAP/precision/recall + decision accuracy
-├── tests/test_decisions.py   # tests for the decision rules
+│   ├── evaluate.py           # mAP/precision/recall + decision accuracy
+│   ├── ask_photo.py          # 2.0: ask a question about a photo
+│   ├── compare_photos.py     # 2.0: before / after comparison of two photos
+│   └── evaluate_assistant.py # 2.0: accuracy of the amount finder on 30 test questions
+├── tests/
+│   ├── test_decisions.py     # tests for the Project 1 decision rules
+│   └── test_assistant.py     # tests for the 2.0 rules (amounts, coins to add, before/after)
 ├── models/coinsense_best.pt  # trained model (fine-tuned YOLOv8n)
-├── data/                     # dataset (not uploaded to GitHub)
+├── data/
+│   ├── test_questions.csv    # 2.0: 30 test questions with the correct amount
+│   └── samples/              # 2.0: example coin photos
 ├── outputs/                  # result image, training curves, confusion matrix
 ├── requirements.txt
 └── README.md
@@ -224,6 +237,69 @@ Open **http://192.168.55.1:8501** (USB cable) in the laptop's browser.
 }
 ```
 
+---
+
+## CoinSense 2.0 – Backend (Project 2)
+
+Project 2 builds on the same coin detector (`models/coinsense_best.pt`, no new training) and adds:
+
+1. **Ask CoinSense (NLP)** – the user types a question like *"Do I have enough for laundry? It's $3"*
+   and gets a short answer.
+2. **Before / After** – compare two photos and report which coins were added or removed.
+
+### Extra setup on the Jetson
+Ollama runs in its own container (`ollama`, port 11434), so it is reached from `jetson_labs_dev`
+at `http://localhost:11434`.
+```bash
+# on the Jetson (not inside jetson_labs_dev)
+docker start ollama
+docker exec -it ollama ollama pull llama3.2:1b
+
+# inside jetson_labs_dev, conda env yolo_gpu
+cd /home/jetson_labs/Coinsense
+pip install requests
+```
+
+### How the Ask CoinSense backend works (`backend/assistant.py`)
+1. **Find the amount** – text rules first (`$3`, `$2.50`, `3 bucks`, `75 cents`, `4 quarters`,
+   `half a dollar`, `two dollars and fifty cents`…). Only if they find nothing is the language model
+   asked to extract the amount.
+2. **Apply the rules in Python** – the detector's `Decision` (counts, total, unsure coins) is compared
+   with the amount. The fewest coins to add are computed with quarters → dimes → nickels → pennies.
+3. **Write the answer** – only the computed numbers (FACTS) are sent to **Llama 3.2 1B** on Ollama,
+   which rewords them as a friendly sentence. The model never does the math. If it is slower than
+   10 seconds, fails, or uses any dollar amount that is not in the FACTS, the fixed template answer is
+   used instead.
+
+| Rule | Condition | Answer |
+|---|---|---|
+| No coins | nothing detected | grey – "No coins detected…" |
+| **Rule 3 – check the count first** | unsure coin or overlapping coins | yellow – "I'm not sure about 3 coins. Please spread them out…" |
+| No amount | no amount in the question | grey – total + "Tell me how much you need…" |
+| **Rule 1 – answer the question** | total ≥ amount | green – "Yes, you have $X, that's enough…" |
+| | total < amount | red – "You need $X more. Try adding 4 quarters and 2 dimes." |
+
+### Before / After (`backend/compare.py`) – Rule 2
+Counts of the two photos are subtracted per coin type:
+- coins went **up** only → green "You added 2 quarters and 1 dime (+$0.60)"
+- any coin type went **down** → red "Coins missing: …"
+- nothing changed → grey "No change"
+- if either photo has unsure/overlapping coins, the message says to check that photo (Rule 3).
+
+### How to run
+```bash
+python scripts/ask_photo.py data/samples/coins_1.jpg "Do I have enough for laundry? It's $3"
+python scripts/compare_photos.py before.jpg after.jpg
+python scripts/evaluate_assistant.py          # add --llm to use the model when the rules fail
+python -m pytest tests
+```
+Or open **`backend_demo.ipynb`** in JupyterLab and run all cells.
+
+### Results so far
+- **Amount finder:** 30 / 30 test questions correct with the text rules alone
+  (`data/test_questions.csv`, goal ≥ 90%).
+- **Tests:** 18 passing (9 Project 1 + 9 CoinSense 2.0).
+
 ## Next stage
-Final presentation: live demo on the Jetson, evaluation results, and improving the model
-with more training images (especially nickels).
+Frontend for CoinSense 2.0: an "Ask CoinSense" chat box and a "Before / After" tab in the Streamlit
+page, then the final presentation with a live demo on the Jetson.
