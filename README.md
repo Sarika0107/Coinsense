@@ -295,10 +295,30 @@ python -m pytest tests
 ```
 Or open **`backend_demo.ipynb`** in JupyterLab and run all cells.
 
-### Results so far
+### Results so far (run on the Jetson, `backend_demo.ipynb`)
+- **Ollama + llama3.2:1b:** available from `jetson_labs_dev` at `localhost:11434`.
 - **Amount finder:** 30 / 30 test questions correct with the text rules alone
-  (`data/test_questions.csv`, goal ≥ 90%).
-- **Tests:** 18 passing (9 Project 1 + 9 CoinSense 2.0).
+  (`data/test_questions.csv`, goal ≥ 90%), < 1 ms per question.
+- **Answer time:** about 5 s for the first question (the model loads into memory), then
+  0.4–1.5 s per question – within the 5-second goal.
+- **Tests:** 20 passing (9 Project 1 + 11 CoinSense 2.0).
+
+**Example (`data/samples/coins_1.jpg`):** the detector found 3 pennies, 2 dimes and 3 quarters
+($0.98) with 3 unsure coins, so Rule 3 applied and every question was answered with
+*"I'm not sure about 3 coins. Please spread them out and try again."*
+
+### Observations
+- In the first run the language model shortened the Rule 3 warning to just *"You have $0.98."*
+  and answered *"How much money is here?"* with only *"$0.98"*. Warnings (Rule 3, no coins) are now
+  always shown word for word, and the model's wording is only kept if it still contains the key
+  facts (the amount still needed, "enough", or the request for an amount); otherwise the template
+  answer is used.
+- The before/after message first showed the net change next to the missing coin
+  (*"1 quarter (+$0.10)"*). It now shows the value of the missing coins, the added coins and the
+  net change separately: *"Coins missing: 1 quarter (-$0.25); added … (+$0.35); net +$0.10"*.
+- The Project 1 detector still misses some coins (in `coins_1.jpg` several quarters were not
+  found), so answers can only be as good as the count. Next: my own before/after photo pairs for
+  the change-detection evaluation, and more training photos.
 
 ## Next stage
 Frontend for CoinSense 2.0: an "Ask CoinSense" chat box and a "Before / After" tab in the Streamlit

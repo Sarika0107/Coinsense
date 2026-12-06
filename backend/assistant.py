@@ -259,9 +259,10 @@ def decide_answer(question, decision, amount_cents, amount_method="rules"):
 
 SYSTEM_PROMPT = (
     "You are CoinSense, a friendly coin-counting assistant. "
-    "Answer the user's question in one or two short sentences. "
-    "Use ONLY the numbers in FACTS, copied exactly. Do not calculate anything. "
-    "Do not add any other numbers."
+    "Reword the CORRECT ANSWER as one or two short, friendly sentences. "
+    "Keep every dollar amount and coin count from it, copied exactly, and keep its meaning "
+    "(how much more is needed, or that it is enough, or the request to say an amount). "
+    "Do not calculate anything and do not add any other numbers."
 )
 
 
@@ -284,10 +285,28 @@ def _numbers_ok(text, facts):
     return used <= allowed
 
 
+# Warnings must reach the user word for word, so the model never rewrites them.
+KEEP_TEMPLATE = ("SPREAD_OUT", "NO_COINS")
+
+
+def _keeps_key_facts(answer, text):
+    """The model's wording must still contain the facts that matter for this status."""
+    t = text.lower()
+    if len(t.split()) < 6:                       # too short, e.g. just "$0.98"
+        return False
+    if answer.status == "NEED_MORE":
+        return answer.facts["missing"] in text and "more" in t
+    if answer.status == "ENOUGH":
+        return answer.facts["total"] in text and ("enough" in t or "yes" in t)
+    if answer.status == "NO_AMOUNT":
+        return answer.facts["total"] in text and "how much" in t
+    return True
+
+
 def write_answer(answer, use_llm=True, url=OLLAMA_URL, model=OLLAMA_MODEL, timeout=OLLAMA_TIMEOUT):
     """Fill answer.answer: the language model writes it from the facts, the template is the backup."""
     answer.answer, answer.answer_source = answer.template_answer, "template"
-    if not use_llm:
+    if not use_llm or answer.status in KEEP_TEMPLATE:
         return answer
     facts_text = "\n".join(f"- {k}: {v}" for k, v in answer.facts.items())
     messages = [
@@ -298,8 +317,10 @@ def write_answer(answer, use_llm=True, url=OLLAMA_URL, model=OLLAMA_MODEL, timeo
     ]
     try:
         text = _ollama_chat(messages, url, model, timeout)
-        # keep the model's wording only if it is short and uses the right numbers
-        if text and len(text) < 400 and _numbers_ok(text, answer.facts):
+        # keep the model's wording only if it is short, uses the right numbers
+        # and still says what matters (how much more / enough / ask for an amount)
+        if text and len(text) < 400 and _numbers_ok(text, answer.facts) \
+                and _keeps_key_facts(answer, text):
             answer.answer, answer.answer_source = text, "llm"
     except Exception:
         pass   # slow or failed -> keep the template answer

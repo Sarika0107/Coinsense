@@ -71,10 +71,13 @@ def compare(before_decision, after_decision):
     unsure = [name for name, d in (("before", before_decision), ("after", after_decision))
               if d.status == "SPREAD_OUT"]
 
+    net = f"net {sign}{money(abs(change))}"
     if removed:
-        msg = f"Coins missing: {describe_coins(removed)} ({sign}{money(abs(change))})"
+        removed_value = sum(n * config.COIN_VALUES[c] for c, n in removed.items())
+        msg = f"Coins missing: {describe_coins(removed)} (-{money(removed_value)})"
         if added:
-            msg += f"; added {describe_coins(added)}"
+            added_value = sum(n * config.COIN_VALUES[c] for c, n in added.items())
+            msg += f"; added {describe_coins(added)} (+{money(added_value)}); {net}"
         status, color = "MISSING", "red"
     elif added:
         msg = f"You added {describe_coins(added)} (+{money(change)})"

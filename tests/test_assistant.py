@@ -2,6 +2,7 @@
 import csv
 from pathlib import Path
 
+import backend.assistant as assistant
 from backend.assistant import (parse_amount_rules, coins_to_add, describe_coins,
                                decide_answer, write_answer, _numbers_ok)
 from backend.compare import compare
@@ -81,3 +82,28 @@ def test_rule2_added_and_missing():
 
     c = compare(before, before)
     assert c.status == "NO_CHANGE"
+
+
+def test_llm_cannot_drop_warning_or_meaning(monkeypatch):
+    # model answers that lose the important part must be replaced by the template
+    monkeypatch.setattr(assistant, "_ollama_chat", lambda *a, **k: "You have $0.98.")
+    unsure = make_decision(coins("quarter", "dime", conf=0.6))
+    a = write_answer(decide_answer("laundry is $3", unsure, 300))
+    assert a.answer_source == "template" and "spread them out" in a.answer
+
+    d = make_decision(coins("quarter", "quarter", "dime"))
+    a = write_answer(decide_answer("how much money?", d, None))
+    assert a.answer_source == "template" and "how much you need" in a.answer
+
+    good = "You have $0.60, so you need $0.40 more - try adding a quarter, a dime and a nickel!"
+    monkeypatch.setattr(assistant, "_ollama_chat", lambda *a, **k: good)
+    a = write_answer(decide_answer("I need $1", d, 100))
+    assert a.answer_source == "llm" and a.answer == good
+
+
+def test_missing_message_shows_value_of_missing_coins():
+    before = make_decision(coins("quarter", "quarter", "quarter", "dime", "dime", "penny"))
+    after = make_decision(coins("quarter", "quarter", "dime", "dime", "dime", "dime", "nickel",
+                                *["penny"] * 11))
+    c = compare(before, after)
+    assert c.message.startswith("Coins missing: 1 quarter (-$0.25); added 2 dimes, 1 nickel and 10 pennies (+$0.35); net +$0.10")
