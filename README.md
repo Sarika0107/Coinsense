@@ -5,9 +5,10 @@ CoinSense detects U.S. coins (penny, nickel, dime, quarter) on a table with a fi
 and makes decisions from the predictions.
 
 This repository contains the **backend** (stage 2) and the **Streamlit frontend** (stage 3) of Project 1,
-and the **backend of CoinSense 2.0** (Project 2): **Ask CoinSense** (questions in plain English,
-answered with a local language model) and a **Before / After** comparison. See
-[CoinSense 2.0 backend](#coinsense-20--backend-project-2).
+and **CoinSense 2.0** (Project 2): **Ask CoinSense** (questions in plain English, answered with a
+local language model) and a **Before / After** comparison – backend and Streamlit frontend. See
+[CoinSense 2.0 backend](#coinsense-20--backend-project-2) and
+[CoinSense 2.0 frontend](#coinsense-20--frontend-project-2).
 
 ---
 
@@ -38,7 +39,7 @@ pip install --force-reinstall --no-deps "numpy==1.26.4" "opencv-python==4.10.0.8
 
 ```
 coinsense/
-├── app.py               # Streamlit frontend (web page)
+├── app.py               # Streamlit frontend: Count & Ask tab + Before / After tab (2.0)
 ├── backend_demo.ipynb   # CoinSense 2.0 backend walkthrough (run on the Jetson)
 ├── backend/
 │   ├── config.py        # coin values, roll sizes, thresholds, label aliases
@@ -320,6 +321,45 @@ Or open **`backend_demo.ipynb`** in JupyterLab and run all cells.
   found), so answers can only be as good as the count. Next: my own before/after photo pairs for
   the change-detection evaluation, and more training photos.
 
+---
+
+## CoinSense 2.0 – Frontend (Project 2)
+
+`app.py` was extended with the two new features. It still runs on the Jetson and is opened from
+the laptop's browser:
+```bash
+docker start ollama                     # on the Jetson, outside jetson_labs_dev
+# inside jetson_labs_dev, conda env yolo_gpu, in /home/jetson_labs/Coinsense
+export PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python
+streamlit run app.py --server.address 0.0.0.0 --server.port 8501 --server.fileWatcherType none
+```
+Open **http://192.168.55.1:8501**.
+
+**Tab 1 – 🪙 Count & Ask**
+- Input: upload a photo, a sample photo from `data/samples/`, the laptop camera, or the Jetson USB webcam
+- Project 1 results stay: photo with coin boxes, total, colored status banner, count table,
+  coins / unsure / overlaps, roll-ready messages, count history with CSV download
+- **Ask CoinSense box:** type a question (or click an example) and the answer appears as a chat
+  message with a colored banner (green = enough, red = need more, yellow = spread coins out,
+  grey = no amount / no coins). Under each answer: the amount found, the coins to add, whether the
+  sentence was worded by Llama 3.2 or is the template answer, and the time it took.
+  A new photo starts a new conversation.
+
+**Tab 2 – 🔁 Before / After**
+- Upload a **Before** and an **After** photo (or tick "Use the two sample photos")
+- Colored banner with the change (green = coins added, red = coins missing, grey = no change,
+  yellow = check the photos), both annotated photos side by side, the totals and the change, and a
+  table with the +/– for each coin type
+
+**Sidebar**
+- Minimum / "sure" confidence sliders (Rule 3), optional target amount (Project 1 Rule 1)
+- **Language model:** shows whether Ollama + llama3.2:1b is running; a switch turns the model's
+  wording on or off (off = template answers only)
+
+![CoinSense 2.0 – Count & Ask](outputs/frontend2_ask.png)
+
+![CoinSense 2.0 – Before / After](outputs/frontend2_compare.png)
+
 ## Next stage
-Frontend for CoinSense 2.0: an "Ask CoinSense" chat box and a "Before / After" tab in the Streamlit
-page, then the final presentation with a live demo on the Jetson.
+Final presentation: live demo on the Jetson (coins under the webcam, ask a question, add coins and
+compare), evaluation with my own before/after photo pairs, and more training photos for nickels.
