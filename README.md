@@ -40,6 +40,7 @@ pip install --force-reinstall --no-deps "numpy==1.26.4" "opencv-python==4.10.0.8
 ```
 coinsense/
 ├── app.py               # Streamlit frontend: Count & Ask tab + Before / After tab (2.0)
+├── run_app.py           # starts the app on the Jetson (CUDA first, then Streamlit)
 ├── backend_demo.ipynb   # CoinSense 2.0 backend walkthrough (run on the Jetson)
 ├── backend/
 │   ├── config.py        # coin values, roll sizes, thresholds, label aliases
@@ -330,10 +331,14 @@ the laptop's browser:
 ```bash
 docker start ollama                     # on the Jetson, outside jetson_labs_dev
 # inside jetson_labs_dev, conda env yolo_gpu, in /home/jetson_labs/Coinsense
-export PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python
-streamlit run app.py --server.address 0.0.0.0 --server.port 8501 --server.fileWatcherType none
+python run_app.py
 ```
 Open **http://192.168.55.1:8501**.
+
+`run_app.py` starts CUDA in the main thread and then launches Streamlit. Running
+`streamlit run app.py` directly crashed with a segmentation fault as soon as a photo was
+processed: the fault handler showed it inside `torch.cuda.is_available()`, called for the first
+time from Streamlit's script thread. Starting CUDA first in the main thread fixes it.
 
 **Tab 1 – 🪙 Count & Ask**
 - Input: upload a photo, a sample photo from `data/samples/`, the laptop camera, or the Jetson USB webcam
